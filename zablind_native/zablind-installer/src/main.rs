@@ -5,7 +5,7 @@ mod installer;
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::thread;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{
@@ -22,20 +22,21 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, GetKeyState, SetActiveWindow, SetFocus, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, CreateIconFromResourceEx, CreateWindowExW, DestroyWindow, DispatchMessageW,
-    FindWindowW, GetMessageW, GetParent, GetSystemMetrics, LoadCursorW, LoadIconW,
-    LookupIconIdFromDirectoryEx, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
-    SendMessageW, SetForegroundWindow, SetWindowLongPtrW, SetWindowTextW, ShowWindow,
-    TranslateMessage, BS_DEFPUSHBUTTON, ES_CENTER, ES_MULTILINE, ES_READONLY, GWLP_WNDPROC,
-    HICON, IDC_ARROW, IDI_APPLICATION, ICON_BIG, ICON_SMALL, LR_DEFAULTCOLOR, MB_ICONERROR,
-    MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MSG, SM_CXSCREEN, SM_CYSCREEN, SW_RESTORE,
-    SW_SHOWNORMAL, WA_INACTIVE, WM_ACTIVATE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC,
-    WM_DESTROY, WM_KEYDOWN, WM_SETFONT, WM_SETICON, WM_USER, WNDCLASSW, WNDPROC, WS_CAPTION,
-    WS_CHILD, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
+    CallWindowProcW, CreateIconFromResourceEx, CreateWindowExW, DefWindowProcW, DestroyWindow,
+    DispatchMessageW, FindWindowW, GetMessageW, GetParent, GetSystemMetrics, LoadCursorW,
+    LoadIconW, LookupIconIdFromDirectoryEx, MessageBoxW, PostMessageW, PostQuitMessage,
+    RegisterClassW, SendMessageW, SetForegroundWindow, SetWindowLongPtrW, SetWindowTextW,
+    ShowWindow, TranslateMessage, BS_DEFPUSHBUTTON, ES_CENTER, ES_MULTILINE,
+    ES_READONLY, GWLP_WNDPROC, HICON, IDC_ARROW, IDI_APPLICATION, ICON_BIG, ICON_SMALL,
+    LR_DEFAULTCOLOR, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MSG, SM_CXSCREEN,
+    SM_CYSCREEN, SW_RESTORE, SW_SHOWNORMAL, WA_INACTIVE, WM_ACTIVATE, WM_COMMAND,
+    WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_KEYDOWN, WM_SETFONT, WM_SETICON, WM_USER,
+    WNDCLASSW, WNDPROC, WS_CAPTION, WS_CHILD, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
+    WS_TABSTOP, WS_VISIBLE,
 };
 
 use zablind_core::paths::to_wide;
-use zablind_core::tts::speak_accessible_sync;
+use zablind_core::tts::SpeechWorker;
 
 use crate::installer::{
     assets::{FAVICON_ICO, ZABLIND_VERSION},
@@ -64,7 +65,8 @@ struct UiHandles {
     orig_procs: HashMap<isize, isize>,
 }
 
-static UI: OnceLock<Mutex<UiHandles>> = OnceLock::new();
+static UI: OnceLock<UiHandles> = OnceLock::new();
+static SPEECH: OnceLock<SpeechWorker> = OnceLock::new();
 static BUSY: AtomicBool = AtomicBool::new(false);
 
 fn current_year_approx() -> u32 {
@@ -101,18 +103,21 @@ fn load_icon_from_ico(ico_bytes: &[u8]) -> Option<HICON> {
 
 fn set_status_on_ui(text: &str) {
     let status_str = format!("Trạng thái: {text}");
-    let (h_status, h_title) = {
-        let ui = UI.get().unwrap().lock().unwrap();
-        (HWND(ui.status as *mut _), HWND(ui.title as *mut _))
+    let Some(ui) = UI.get() else {
+        return;
     };
+    let h_status = HWND(ui.status as *mut _);
+    let h_title = HWND(ui.title as *mut _);
     let w = to_wide(&status_str);
     unsafe {
         let _ = SetWindowTextW(h_status, PCWSTR(w.as_ptr()));
-        speak_accessible_sync(&status_str, true);
         if !h_title.0.is_null() {
             let _ = SetFocus(h_title);
         }
         let _ = SetFocus(h_status);
+    }
+    if let Some(sp) = SPEECH.get() {
+        sp.speak(&status_str, Some("vi"), true);
     }
 }
 
@@ -129,10 +134,12 @@ fn post_status(main_hwnd: isize, text: &str) {
 }
 
 fn set_buttons_enabled(enabled: bool) {
-    let (b1, b2, b3) = {
-        let ui = UI.get().unwrap().lock().unwrap();
-        (HWND(ui.btn1 as *mut _), HWND(ui.btn2 as *mut _), HWND(ui.btn3 as *mut _))
+    let Some(ui) = UI.get() else {
+        return;
     };
+    let b1 = HWND(ui.btn1 as *mut _);
+    let b2 = HWND(ui.btn2 as *mut _);
+    let b3 = HWND(ui.btn3 as *mut _);
     unsafe {
         let _ = EnableWindow(b1, enabled);
         let _ = EnableWindow(b2, enabled);
@@ -152,8 +159,7 @@ unsafe extern "system" fn ctrl_subclass_proc(
         if vk == 0x09 {
             // VK_TAB
             let shift = (GetKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0;
-            let next_hwnd = {
-                let ui = UI.get().unwrap().lock().unwrap();
+            if let Some(ui) = UI.get() {
                 if let Some(idx) = ui.tab_order.iter().position(|&h| h == h_raw) {
                     let len = ui.tab_order.len();
                     let next_idx = if shift {
@@ -161,19 +167,13 @@ unsafe extern "system" fn ctrl_subclass_proc(
                     } else {
                         (idx + 1) % len
                     };
-                    Some(ui.tab_order[next_idx])
-                } else {
-                    None
+                    let _ = SetFocus(HWND(ui.tab_order[next_idx] as *mut _));
                 }
-            };
-            if let Some(nh) = next_hwnd {
-                let _ = SetFocus(HWND(nh as *mut _));
             }
             return LRESULT(0);
         } else if vk == 0x0D {
             // VK_RETURN
-            let ctrl_id = {
-                let ui = UI.get().unwrap().lock().unwrap();
+            let ctrl_id = if let Some(ui) = UI.get() {
                 if h_raw == ui.btn1 {
                     ID_BTN_INSTALL
                 } else if h_raw == ui.btn2 {
@@ -183,6 +183,8 @@ unsafe extern "system" fn ctrl_subclass_proc(
                 } else {
                     0
                 }
+            } else {
+                0
             };
             if ctrl_id > 0 {
                 if let Ok(parent) = GetParent(hwnd) {
@@ -193,15 +195,18 @@ unsafe extern "system" fn ctrl_subclass_proc(
         }
     }
 
-    let orig = {
-        let ui = UI.get().unwrap().lock().unwrap();
-        ui.orig_procs.get(&h_raw).copied().unwrap_or(0)
-    };
+    let orig = UI
+        .get()
+        .and_then(|ui| ui.orig_procs.get(&h_raw).copied())
+        .unwrap_or(0);
     if orig != 0 {
-        let proc_fn: WNDPROC = Some(std::mem::transmute::<isize, unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT>(orig));
+        let proc_fn: WNDPROC = Some(std::mem::transmute::<
+            isize,
+            unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
+        >(orig));
         return CallWindowProcW(proc_fn, hwnd, msg, wparam, lparam);
     }
-    LRESULT(0)
+    DefWindowProcW(hwnd, msg, wparam, lparam)
 }
 
 unsafe extern "system" fn main_wnd_proc(
@@ -290,8 +295,9 @@ unsafe extern "system" fn main_wnd_proc(
                     MessageBoxW(hwnd, PCWSTR(msg_w.as_ptr()), PCWSTR(cap_w.as_ptr()), MB_OK | MB_ICONERROR);
                 }
             }
-            let b3 = { UI.get().unwrap().lock().unwrap().btn3 };
-            let _ = SetFocus(HWND(b3 as *mut _));
+            if let Some(ui) = UI.get() {
+                let _ = SetFocus(HWND(ui.btn3 as *mut _));
+            }
             LRESULT(0)
         }
         WM_APP_UNINSTALL_DONE => {
@@ -308,19 +314,18 @@ unsafe extern "system" fn main_wnd_proc(
                 let cap_w = to_wide("Lỗi");
                 MessageBoxW(hwnd, PCWSTR(msg_w.as_ptr()), PCWSTR(cap_w.as_ptr()), MB_OK | MB_ICONERROR);
             }
-            let b3 = { UI.get().unwrap().lock().unwrap().btn3 };
-            let _ = SetFocus(HWND(b3 as *mut _));
+            if let Some(ui) = UI.get() {
+                let _ = SetFocus(HWND(ui.btn3 as *mut _));
+            }
             LRESULT(0)
         }
         WM_ACTIVATE => {
             let state = (wparam.0 & 0xFFFF) as u32;
             if state != WA_INACTIVE {
-                if let Some(ui_lock) = UI.get() {
-                    if let Ok(ui) = ui_lock.lock() {
-                        let cur = GetFocus().0 as isize;
-                        if !ui.tab_order.is_empty() && !ui.tab_order.contains(&cur) && ui.title != 0 {
-                            let _ = SetFocus(HWND(ui.title as *mut _));
-                        }
+                if let Some(ui) = UI.get() {
+                    let cur = GetFocus().0 as isize;
+                    if !ui.tab_order.is_empty() && !ui.tab_order.contains(&cur) && ui.title != 0 {
+                        let _ = SetFocus(HWND(ui.title as *mut _));
                     }
                 }
             }
@@ -393,7 +398,9 @@ fn main() {
 
     unsafe {
         let hinst = HINSTANCE(GetModuleHandleW(None).unwrap_or_default().0);
-        let hicon = load_icon_from_ico(FAVICON_ICO)
+        let hicon = LoadIconW(hinst, PCWSTR(1usize as *const u16))
+            .ok()
+            .or_else(|| load_icon_from_ico(FAVICON_ICO))
             .unwrap_or_else(|| LoadIconW(None, IDI_APPLICATION).unwrap_or_default());
 
         let wc = WNDCLASSW {
@@ -595,7 +602,8 @@ fn main() {
             orig_procs.insert(ctrl, orig);
         }
 
-        let _ = UI.set(Mutex::new(UiHandles {
+        let _ = SPEECH.set(SpeechWorker::start());
+        let _ = UI.set(UiHandles {
             title: h_title.0 as isize,
             btn1: hwnd_btn1.0 as isize,
             btn2: hwnd_btn2.0 as isize,
@@ -603,7 +611,7 @@ fn main() {
             status: hwnd_status.0 as isize,
             tab_order,
             orig_procs,
-        }));
+        });
 
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
         let _ = SetForegroundWindow(hwnd);

@@ -1,3 +1,5 @@
+include!("../assets/ico_rsrc.rs");
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -72,6 +74,16 @@ fn main() {
     }
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    if icon_path.is_file() {
+        let obj_path = out_dir.join("zablind_icon.o");
+        match emit_ico_rsrc_obj(&icon_path, &obj_path) {
+            Ok(()) => println!(
+                "cargo:rustc-link-arg-bin=zablind-installer={}",
+                obj_path.display()
+            ),
+            Err(e) => println!("cargo:warning=icon resource failed: {e}"),
+        }
+    }
     let dest = out_dir.join("bundled_assets.rs");
 
     let mut code = String::new();
