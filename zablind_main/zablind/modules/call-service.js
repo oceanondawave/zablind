@@ -587,8 +587,12 @@ function setupZaloPerformanceTweaks(electronMod) {
         ['disable-component-update'],
         ['disable-domain-reliability'],
         ['no-pings'],
-        ['disk-cache-size', '52428800'],
-        ['renderer-process-limit', '4'],
+        ['disable-gpu-shader-disk-cache'],
+        ['process-per-site'],
+        ['renderer-process-limit', '2'],
+        ['disk-cache-size', '33554432'],
+        ['media-cache-size', '16777216'],
+        ['js-flags', '--max-old-space-size=384 --optimize-for-size'],
       ];
       for (const sw of switches) {
         try {
@@ -596,7 +600,7 @@ function setupZaloPerformanceTweaks(electronMod) {
           else app.commandLine.appendSwitch(sw[0]);
         } catch (e) {}
       }
-      debugLog('[PERF] Chromium low-overhead switches applied');
+      debugLog('[PERF] Chromium low-overhead & RAM-saver switches applied');
     }
   } catch (e) {
     debugLog(`[PERF] Error applying Chromium switches: ${e.message}`);

@@ -8,7 +8,7 @@ Bản cập nhật v2.1.6 khắc phục triệt để lỗi khóa bàn phím tr�
 * **Sửa lỗi hook bàn phím 64-bit (`WH_KEYBOARD_LL`):** Khai báo chuẩn kiểu 64-bit (`LRESULT`, `HHOOK`, `WPARAM`, `LPARAM`) và bọc an toàn quanh `CallNextHookEx` trong `ZablindCallHandler`, chấm dứt hoàn toàn tình trạng tràn số địa chỉ bộ nhớ gây nuốt toàn bộ phím bấm trên một số máy Windows 64-bit.
 
 ## 2. Tối ưu Zalo & Zablind siêu nhẹ, siêu mượt
-* **Tối ưu tiến trình Zalo (Electron/Chromium):** Tắt các luồng telemetry/crashpad/component-update thừa của Chromium, giới hạn cache đĩa ở 50 MB và tăng tốc phản hồi giao diện tức thì (giảm trễ animation/transition và tắt cuộn mượt gây giật khi dùng phím tắt với trình đọc màn hình).
+* **Tối ưu tiến trình Zalo (Electron/Chromium):** Bật `process-per-site`, giới hạn `renderer-process-limit=2`, giới hạn V8 heap (`--max-old-space-size=384 --optimize-for-size`), tắt telemetry/crashpad/component-update thừa của Chromium, giới hạn cache đĩa ở 32 MB và tự động thu hồi RAM nhàn rỗi (`SetProcessWorkingSetSize`) khi chạy nền để giảm mạnh RAM chiếm dụng của Zalo. Chèn CSS tăng tốc phản hồi giao diện tức thì (`0.01ms`, tắt cuộn mượt gây giật).
 * **Tối ưu Zablind DOM Observer:** Chuyển cơ chế theo dõi giao diện sang xử lý theo lô (`batch`), chỉ quét đúng phần tử mới xuất hiện thay vì quét lại toàn trang liên tục, loại bỏ vòng lặp đọc `innerText` gây reflow nặng và bỏ ghi log đĩa khi bấm phím.
 * **Giảm mạnh CPU nền của `ZablindCallHandler`:** Loại bỏ việc đọc command-line của toàn bộ tiến trình Windows mỗi giây khi máy đang rảnh.
 * **Thu gọn bộ cài & file thực thi:** Loại bỏ các thư viện nặng không dùng (`numpy`, `PIL`, `scipy`, v.v.) khỏi gói đóng gói PyInstaller để tải nhanh hơn và giải nén tức thì khi mở.

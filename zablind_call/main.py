@@ -6129,6 +6129,76 @@ def check_for_updates_manually(handler):
     threading.Thread(target=job, daemon=True).start()
 
 
+def start_ram_optimizer_thread(handler):
+    """Periodically trim cold Working Set pages of Zalo.exe and ZablindCallHandler.exe using Win32 SetProcessWorkingSetSize."""
+    def optimizer_loop():
+        import ctypes
+        import ctypes.wintypes as wt
+        PROCESS_SET_QUOTA = 0x0100
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        user32 = ctypes.WinDLL('user32', use_last_error=True)
+
+        kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+        kernel32.OpenProcess.restype = wt.HANDLE
+        kernel32.SetProcessWorkingSetSize.argtypes = [wt.HANDLE, ctypes.c_size_t, ctypes.c_size_t]
+        kernel32.SetProcessWorkingSetSize.restype = wt.BOOL
+        kernel32.CloseHandle.argtypes = [wt.HANDLE]
+        kernel32.CloseHandle.restype = wt.BOOL
+        user32.GetForegroundWindow.restype = wt.HWND
+        user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+        user32.GetWindowThreadProcessId.restype = wt.DWORD
+
+        trim_val = ctypes.c_size_t(-1)
+        target_names = ("zalo.exe", "zaloexecutable.exe", "zablindcallhandler.exe")
+
+        def trim_all(only_if_background=True):
+            if not PSUTIL_AVAILABLE:
+                return
+            if handler and (handler.call_active or handler.incoming_call_detected):
+                return
+            zalo_pids = set()
+            self_pid = os.getpid()
+            for proc in psutil.process_iter(['pid', 'name']):
+                try:
+                    name = (proc.info.get('name') or '').lower()
+                    if name in target_names:
+                        zalo_pids.add(proc.info['pid'])
+                except Exception:
+                    pass
+            zalo_pids.add(self_pid)
+
+            if only_if_background:
+                try:
+                    fg = user32.GetForegroundWindow()
+                    if fg:
+                        fg_pid = wt.DWORD(0)
+                        user32.GetWindowThreadProcessId(fg, ctypes.byref(fg_pid))
+                        if fg_pid.value in zalo_pids and fg_pid.value != self_pid:
+                            return  # User is actively using Zalo window; defer trim
+                except Exception:
+                    pass
+
+            for pid in zalo_pids:
+                h = kernel32.OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+                if h:
+                    try:
+                        kernel32.SetProcessWorkingSetSize(h, trim_val, trim_val)
+                    finally:
+                        kernel32.CloseHandle(h)
+
+        time.sleep(14.0)
+        trim_all(only_if_background=False)  # Initial post-startup cold-page trim
+        while True:
+            time.sleep(25.0)
+            try:
+                trim_all(only_if_background=True)
+            except Exception as e:
+                print(f"[RAM-OPT] Trim error: {e}")
+
+    threading.Thread(target=optimizer_loop, name="RamOptimizer", daemon=True).start()
+
+
 def start_watchdog_thread(handler):
     def watchdog_loop():
         zalo_was_running = False
@@ -6407,6 +6477,7 @@ def main():
     cleanup_old_executable()
     register_startup()
     start_watchdog_thread(handler)
+    start_ram_optimizer_thread(handler)
     start_updater_thread(handler)
     start_update_request_checker(handler)
     start_zalo_patcher_thread(handler)
