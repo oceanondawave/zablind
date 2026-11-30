@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+    "zablind-core",
+    "zablind-call",
+    "zablind-installer",
+]
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

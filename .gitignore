@@ -29,11 +29,13 @@
 !/extracted/pc-dist/index.html
 !/extracted/pc-dist/popup-viewer.html
 
-# 5. Keep the source code of Zablind and Call Handler
+# 5. Keep the source code of Zablind, Call Handler, and Native Rust workspace
 !/zablind_main/
 !/zablind_main/**
 !/zablind_call/
 !/zablind_call/**
+!/zablind_native/
+!/zablind_native/**
 
 # --- GLOBAL IGNORES ---
 # These overrides any '!' rules above and ignores build artifacts, logs, and temp files
@@ -45,6 +47,8 @@ zablind_call/ZablindCallHandler.exe
 zablind_main/zablind/bin/ZablindCallHandler.exe
 
 # Ignore build directories and specs
+target/
+zablind_native/target/
 build/
 dist/
 zablind_call/build/
