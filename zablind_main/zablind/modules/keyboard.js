@@ -247,12 +247,6 @@ function createKeyboardHandler(liveRegion) {
     const isShift = event.shiftKey;
     const isCtrlShift = isCtrl && isShift;
     
-    if (isCtrl && isShift) {
-        try {
-            fs.appendFileSync("C:/Projects/zablind/keyboard_keys.log", `Key: ${key}, lowerKey: ${lowerKey}, code: ${event.code}\n`, "utf8");
-        } catch(e) {}
-    }
-    
     // --- FREE ARROW KEY NAVIGATION TOGGLE (CTRL + SHIFT + X) ---
     if (isCtrlShift && lowerKey === "x") {
         event.preventDefault();

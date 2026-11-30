@@ -4252,6 +4252,7 @@ class ZaloCallHandler:
         VK_LWIN       = 0x5B
         VK_RWIN       = 0x5C
 
+        LRESULT = ctypes.c_ssize_t  # 64-bit on x64, 32-bit on x86 (prevents OverflowError)
         user32   = ctypes.WinDLL('user32',   use_last_error=True)
         kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
 
@@ -4265,8 +4266,27 @@ class ZaloCallHandler:
             ]
 
         HOOKPROC = ctypes.WINFUNCTYPE(
-            ctypes.c_long, ctypes.c_int, wt.WPARAM, wt.LPARAM
+            LRESULT, ctypes.c_int, wt.WPARAM, wt.LPARAM
         )
+
+        # Explicitly type Win32 functions so 64-bit HHOOK and LPARAM pointers never overflow 32-bit c_int
+        kernel32.GetModuleHandleW.argtypes = [wt.LPCWSTR]
+        kernel32.GetModuleHandleW.restype  = wt.HMODULE
+
+        user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wt.HINSTANCE, wt.DWORD]
+        user32.SetWindowsHookExW.restype  = wt.HHOOK
+
+        user32.UnhookWindowsHookEx.argtypes = [wt.HHOOK]
+        user32.UnhookWindowsHookEx.restype  = wt.BOOL
+
+        user32.CallNextHookEx.argtypes = [wt.HHOOK, ctypes.c_int, wt.WPARAM, wt.LPARAM]
+        user32.CallNextHookEx.restype  = LRESULT
+
+        user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+        user32.GetAsyncKeyState.restype  = wt.SHORT
+
+        user32.PostThreadMessageW.argtypes = [wt.DWORD, wt.UINT, wt.WPARAM, wt.LPARAM]
+        user32.PostThreadMessageW.restype  = wt.BOOL
 
         hook_id_box   = [None]   # mutable cell shared with thread
         thread_id_box = [None]
@@ -4274,8 +4294,8 @@ class ZaloCallHandler:
         suppressed_vks = set()   # track key-downs consumed to also suppress their key-up
 
         def _hook_proc(nCode, wParam, lParam):
-            if nCode >= 0:
-                try:
+            try:
+                if nCode >= 0:
                     kb  = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                     vk  = kb.vkCode
 
@@ -4295,9 +4315,13 @@ class ZaloCallHandler:
                         if vk in suppressed_vks:
                             suppressed_vks.discard(vk)
                             return 1  # Suppress matching key-up event
-                except Exception:
-                    pass
-            return user32.CallNextHookEx(hook_id_box[0], nCode, wParam, lParam)
+            except Exception:
+                pass
+            try:
+                return user32.CallNextHookEx(hook_id_box[0], nCode, wParam, lParam)
+            except Exception:
+                # Never allow an exception to exit WINFUNCTYPE with uninitialized non-zero garbage RAX!
+                return 0
 
         # Keep a reference so Python's GC cannot collect the ctypes callback
         hook_proc_ref = HOOKPROC(_hook_proc)
@@ -4452,10 +4476,13 @@ class ZaloCallHandler:
                         self._reset_call_state(reset_process=True, clear_actions=True, reason="monitored process terminated")
 
                     if not self.zalocall_pid:
-                        self.find_zalocall_process()
+                        now_poll = time.time()
+                        if (now_poll - getattr(self, '_last_zalocall_scan', 0.0)) >= 0.9:
+                            self._last_zalocall_scan = now_poll
+                            self.find_zalocall_process()
                         if not self.zalocall_pid:
-                            # Process is not running and we couldn't find a new one
-                            time.sleep(0.35)
+                            # Process is not running; sleep slightly longer to spare idle CPU on low-end PCs
+                            time.sleep(0.45)
                             continue
                     
                     # Check if window exists
@@ -5574,13 +5601,18 @@ def is_updater_running(zalo_dir=None, latest_version_dir=None) -> bool:
     """Check if Zalo's updater (Update.exe, zalo-updater installer.exe, Squirrel.exe) or staging temp files are active."""
     try:
         if PSUTIL_AVAILABLE:
-            for p in psutil.process_iter(['name', 'exe', 'cmdline']):
+            target_names = ("update.exe", "squirrel.exe", "installer.exe", "__installer.exe", "elevate.exe")
+            for p in psutil.process_iter(['name']):
                 try:
                     name = (p.info.get('name') or "").lower()
-                    exe = (p.info.get('exe') or "").lower()
-                    cmd = " ".join(p.info.get('cmdline') or []).lower()
+                    if not name:
+                        continue
                     if name.startswith("zalosetup"):
                         return True
+                    if name not in target_names:
+                        continue
+                    exe = (p.exe() or "").lower()
+                    cmd = " ".join(p.cmdline() or []).lower()
                     if name in ("update.exe", "squirrel.exe") and ("zalo" in exe or ("--meta-file" in cmd and "update_meta.json" in cmd and "zalo" in cmd)):
                         return True
                     if name in ("installer.exe", "__installer.exe", "elevate.exe") and (
@@ -6440,7 +6472,7 @@ def main():
         zalo_ever_seen = False
         zalo_was_alive_prev = True
         while True:
-            time.sleep(1)
+            time.sleep(2.0)
             try:
                 quit_file = os.path.join(get_zablind_dir(), "zablind_quit.json")
                 if os.path.exists(quit_file):
@@ -6524,7 +6556,7 @@ def main():
                 no_zalo_cycles = 0
             else:
                 no_zalo_cycles += 1
-                if no_zalo_cycles >= 15:
+                if no_zalo_cycles >= 8:
                     print("No Zalo process is running (grace period elapsed). Stopping Call Handler...")
                     handler.stop()
                     sys.exit(0)

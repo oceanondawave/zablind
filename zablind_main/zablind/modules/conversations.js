@@ -41,106 +41,105 @@ function updateConversationItems(isSearch = false) {
 
   const visibleItems = items.filter(el => el.offsetWidth > 0 && el.offsetHeight > 0);
   
-  // Fix calendar and date picker labels dynamically for universality
-  const datePickers = Array.from(document.querySelectorAll('.cal-preview-v3'));
-  if (datePickers.length >= 2) {
-      const startText = datePickers[0].innerText.replace(/\n/g, " ").trim();
-      const endText = datePickers[1].innerText.replace(/\n/g, " ").trim();
-      const periodStr = `${startText} -> ${endText}`;
-      datePickers[0].setAttribute('aria-label', `[1] ${startText} (${periodStr})`);
-      datePickers[1].setAttribute('aria-label', `[2] ${endText} (${periodStr})`);
-  }
-  
-  // Localized labels for calendar and filters
-  const locCancel = loc("Hủy chọn", "Cancel");
-  const locDisabled = loc("Không thể chọn", "Disabled");
-  const locSelected = loc("Đã chọn", "Selected");
-  
-  const monthStr = document.querySelector(".cal-title .main-title")?.innerText.trim() || "";
-  
-  // Calculate previous and next month names from current month title
-  // monthStr is like "Tháng 2, 2026" or "February, 2026"
-  let prevMonthStr = "";
-  let nextMonthStr = "";
-  const mainTitle = document.querySelector(".cal-title .main-title");
-  if (mainTitle) {
-      const monthParts = mainTitle.querySelectorAll("div");
-      if (monthParts.length >= 2) {
-          const monthName = monthParts[0]?.innerText.trim() || "";
-          const yearStr = monthParts[1]?.innerText.trim() || "";
-          // Extract month number from Vietnamese "Tháng X" or English month names
-          let monthNum = -1;
-          const viMatch = monthName.match(/(\d+)/);
-          if (viMatch) {
-              monthNum = parseInt(viMatch[1]);
-          } else {
-              const enMonths = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-              const idx = enMonths.findIndex(m => monthName.toLowerCase().includes(m.toLowerCase()));
-              if (idx >= 0) monthNum = idx + 1;
-          }
-          
-          const yearNum = parseInt(yearStr) || new Date().getFullYear();
-          
-          if (monthNum > 0) {
-              const isVi = monthName.includes("Tháng");
-              const prevM = monthNum === 1 ? 12 : monthNum - 1;
-              const prevY = monthNum === 1 ? yearNum - 1 : yearNum;
-              const nextM = monthNum === 12 ? 1 : monthNum + 1;
-              const nextY = monthNum === 12 ? yearNum + 1 : yearNum;
-              
-              if (isVi) {
-                  prevMonthStr = `Tháng ${prevM}, ${prevY}`;
-                  nextMonthStr = `Tháng ${nextM}, ${nextY}`;
+  // Fix calendar and date picker labels dynamically only when calendar/filter UI is actually open
+  if (document.querySelector('.cal-preview-v3, .cal-item, .search-message-filter__chip')) {
+      const datePickers = Array.from(document.querySelectorAll('.cal-preview-v3'));
+      if (datePickers.length >= 2) {
+          const startText = datePickers[0].innerText.replace(/\n/g, " ").trim();
+          const endText = datePickers[1].innerText.replace(/\n/g, " ").trim();
+          const periodStr = `${startText} -> ${endText}`;
+          datePickers[0].setAttribute('aria-label', `[1] ${startText} (${periodStr})`);
+          datePickers[1].setAttribute('aria-label', `[2] ${endText} (${periodStr})`);
+      }
+      
+      // Localized labels for calendar and filters
+      const locCancel = loc("Hủy chọn", "Cancel");
+      const locDisabled = loc("Không thể chọn", "Disabled");
+      const locSelected = loc("Đã chọn", "Selected");
+      
+      const monthStr = document.querySelector(".cal-title .main-title")?.innerText.trim() || "";
+      
+      let prevMonthStr = "";
+      let nextMonthStr = "";
+      const mainTitle = document.querySelector(".cal-title .main-title");
+      if (mainTitle) {
+          const monthParts = mainTitle.querySelectorAll("div");
+          if (monthParts.length >= 2) {
+              const monthName = monthParts[0]?.innerText.trim() || "";
+              const yearStr = monthParts[1]?.innerText.trim() || "";
+              let monthNum = -1;
+              const viMatch = monthName.match(/(\d+)/);
+              if (viMatch) {
+                  monthNum = parseInt(viMatch[1]);
               } else {
                   const enMonths = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-                  prevMonthStr = `${enMonths[prevM - 1]}, ${prevY}`;
-                  nextMonthStr = `${enMonths[nextM - 1]}, ${nextY}`;
+                  const idx = enMonths.findIndex(m => monthName.toLowerCase().includes(m.toLowerCase()));
+                  if (idx >= 0) monthNum = idx + 1;
+              }
+              
+              const yearNum = parseInt(yearStr) || new Date().getFullYear();
+              
+              if (monthNum > 0) {
+                  const isVi = monthName.includes("Tháng");
+                  const prevM = monthNum === 1 ? 12 : monthNum - 1;
+                  const prevY = monthNum === 1 ? yearNum - 1 : yearNum;
+                  const nextM = monthNum === 12 ? 1 : monthNum + 1;
+                  const nextY = monthNum === 12 ? yearNum + 1 : yearNum;
+                  
+                  if (isVi) {
+                      prevMonthStr = `Tháng ${prevM}, ${prevY}`;
+                      nextMonthStr = `Tháng ${nextM}, ${nextY}`;
+                  } else {
+                      const enMonths = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+                      prevMonthStr = `${enMonths[prevM - 1]}, ${prevY}`;
+                      nextMonthStr = `${enMonths[nextM - 1]}, ${nextY}`;
+                  }
               }
           }
       }
-  }
-  
-  const leftBtn = document.querySelector('.cal-title [icon="icon-solid-left"]');
-  if (leftBtn) leftBtn.setAttribute("aria-label", prevMonthStr || loc("Tháng trước", "Previous month"));
-  const rightBtn = document.querySelector('.cal-title [icon="icon-solid-right"]');
-  if (rightBtn) rightBtn.setAttribute("aria-label", nextMonthStr || loc("Tháng sau", "Next month"));
-  
-  let seenCurrentMonth = false;
-  document.querySelectorAll('.cal-item').forEach(item => {
-      const dayStr = item.innerText.trim();
-      const isOutMonth = item.classList.contains("out-month");
       
-      if (!isOutMonth) {
-          seenCurrentMonth = true;
-      }
+      const leftBtn = document.querySelector('.cal-title [icon="icon-solid-left"]');
+      if (leftBtn) leftBtn.setAttribute("aria-label", prevMonthStr || loc("Tháng trước", "Previous month"));
+      const rightBtn = document.querySelector('.cal-title [icon="icon-solid-right"]');
+      if (rightBtn) rightBtn.setAttribute("aria-label", nextMonthStr || loc("Tháng sau", "Next month"));
       
-      let status = "";
-      if (item.classList.contains("selected")) status = `${locSelected} `;
-      if (item.classList.contains("disabled")) status = `${locDisabled} `;
-      
-      let suffix = "";
-      if (isOutMonth) {
-          if (!seenCurrentMonth) {
-              suffix = " " + (prevMonthStr || monthStr);
+      let seenCurrentMonth = false;
+      document.querySelectorAll('.cal-item').forEach(item => {
+          const dayStr = item.innerText.trim();
+          const isOutMonth = item.classList.contains("out-month");
+          
+          if (!isOutMonth) {
+              seenCurrentMonth = true;
+          }
+          
+          let status = "";
+          if (item.classList.contains("selected")) status = `${locSelected} `;
+          if (item.classList.contains("disabled")) status = `${locDisabled} `;
+          
+          let suffix = "";
+          if (isOutMonth) {
+              if (!seenCurrentMonth) {
+                  suffix = " " + (prevMonthStr || monthStr);
+              } else {
+                  suffix = " " + (nextMonthStr || monthStr);
+              }
           } else {
-              suffix = " " + (nextMonthStr || monthStr);
+              suffix = " " + monthStr;
           }
-      } else {
-          suffix = " " + monthStr;
-      }
-      item.setAttribute('aria-label', `${status}${dayStr}${suffix}`);
-  });
-  
-  document.querySelectorAll('.search-message-filter__chip .fa-close_24, .cal-preview-v3 .fa-close_24').forEach(el => {
-      if (!el.hasAttribute("aria-label")) {
-          const parent = el.closest('.search-message-filter__chip, .cal-preview-v3');
-          let context = "";
-          if (parent) {
-             context = parent.innerText.replace(/\n/g, " ").trim();
+          item.setAttribute('aria-label', `${status}${dayStr}${suffix}`);
+      });
+      
+      document.querySelectorAll('.search-message-filter__chip .fa-close_24, .cal-preview-v3 .fa-close_24').forEach(el => {
+          if (!el.hasAttribute("aria-label")) {
+              const parent = el.closest('.search-message-filter__chip, .cal-preview-v3');
+              let context = "";
+              if (parent) {
+                 context = parent.innerText.replace(/\n/g, " ").trim();
+              }
+              el.setAttribute("aria-label", `${locCancel} ${context}`);
           }
-          el.setAttribute("aria-label", `${locCancel} ${context}`);
-      }
-  });
+      });
+  }
   
   const ids = [];
   const map = new Map();
@@ -179,7 +178,7 @@ function highlightConversationById(id, context = "conversations") {
   el.classList.add(HIGHLIGHT_CLASS);
   simulateHover(el);
   el.focus();
-  el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  el.scrollIntoView({ behavior: "auto", block: "nearest" });
   
   setFocusContext(context);
 }

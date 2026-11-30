@@ -62,28 +62,33 @@ try {
 } catch (e) {}
 
 function translateLegacyEmojiElements(root) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  if (root.classList && root.classList.contains("emoji-sizer") && !root.hasAttribute("aria-label")) {
+    const rawText = root.textContent.trim();
+    const mappedVal = emojiMap[rawText];
+    if (mappedVal && mappedVal !== rawText) {
+      root.setAttribute("aria-label", mappedVal);
+    }
+  }
   const emojiSizers = root.querySelectorAll(".emoji-sizer");
   emojiSizers.forEach((el) => {
     if (el.hasAttribute("aria-label")) return;
     const rawText = el.textContent.trim();
-    if (emojiMap[rawText]) {
-      const mappedVal = emojiMap[rawText];
-      if (mappedVal !== rawText) {
-        el.setAttribute("aria-label", mappedVal);
-      }
+    const mappedVal = emojiMap[rawText];
+    if (mappedVal && mappedVal !== rawText) {
+      el.setAttribute("aria-label", mappedVal);
     }
   });
 }
 
-let prevUnreadStates = new Map();
-
 function isConversationMuted(title) {
   if (!title) return false;
+  const lowerTitle = title.toLowerCase();
   const convItems = document.querySelectorAll('.conv-item');
   for (const item of convItems) {
     const titleEl = item.querySelector('.conv-item-title__name, .conv-item-title, .chat-name');
-    const itemTitle = titleEl ? titleEl.innerText.trim() : "";
-    if (itemTitle && (itemTitle.toLowerCase() === title.toLowerCase() || itemTitle.includes(title) || title.includes(itemTitle))) {
+    const itemTitle = titleEl ? titleEl.textContent.trim() : "";
+    if (itemTitle && (itemTitle.toLowerCase() === lowerTitle || itemTitle.includes(title) || title.includes(itemTitle))) {
       const muteIcon = item.querySelector('.conv__mute, .fa-Notif_Off_24_Filled, [class*="Notif_Off"], [class*="conv__mute"]');
       if (muteIcon) return true;
     }
@@ -96,45 +101,7 @@ function triggerNativeNotification(title, body, prefix) {
 }
 
 function checkConversationUnreads() {
-  const convItems = document.querySelectorAll('.conv-item');
-  if (convItems.length === 0) return;
-  
-  convItems.forEach(item => {
-    const titleEl = item.querySelector('.conv-item-title__name, .conv-item-title, .chat-name');
-    const title = titleEl ? titleEl.innerText.trim() : "";
-    if (!title) return;
-
-    const isMuted = item.querySelector('.conv__mute, .fa-Notif_Off_24_Filled, [class*="Notif_Off"], [class*="conv__mute"]') !== null;
-    
-    let unreadCount = 0;
-    const unreadEl = item.querySelector('.z-noti-badge, .conv-action__unread-v2, .--unread, .conv-unread, .conv_unread_count');
-    if (unreadEl) {
-      unreadCount = 1;
-      const iconEl = item.querySelector('[class*="z-noti-badge__content"], [class*="fa-"]');
-      if (iconEl) {
-        const match = iconEl.className.match(/fa-(\d+)/);
-        if (match) {
-          unreadCount = parseInt(match[1]) || 0;
-        } else if (iconEl.className.includes('9plus')) {
-          unreadCount = 10;
-        }
-      }
-    }
-    
-    const msgEl = item.querySelector('.z-conv-message, .conv-item-message, .conv-item-fadein, .conv-item-fadeout');
-    const lastMsg = msgEl ? msgEl.innerText.trim() : "";
-    
-    const prevState = prevUnreadStates.get(title);
-    
-    if (prevState && !isMuted) {
-      // Modern Zalo handles native notifications for unread messages.
-    }
-    
-    prevUnreadStates.set(title, {
-      unreadCount: unreadCount,
-      lastMessageText: lastMsg
-    });
-  });
+  // No-op: native notifications are handled by Zalo directly; avoid expensive DOM/reflow scans.
 }
 
 function updateBodyApplicationRole() {
@@ -181,34 +148,32 @@ function initializeAccessibility() {
       _watchQrImage(qrPage);
   }
 
-  let isUnreadCheckPending = false;
-  roleObserver = new MutationObserver((mutations) => {
-      if (!isUnreadCheckPending) {
-          isUnreadCheckPending = true;
-          Promise.resolve().then(() => {
-              isUnreadCheckPending = false;
-              try {
-                  checkConversationUnreads();
-                  const { initMessageObserver } = require("./messages.js");
-                  initMessageObserver();
-              } catch (e) {}
-          });
-      }
+  const pendingAddedRoots = new Set();
+  let observerBatchTimer = null;
 
-      let needsFix = false;
-      for (const m of mutations) {
-          if (m.addedNodes.length > 0) needsFix = true;
-      }
-      if (needsFix) {
-          fixInteractiveElements(document);
-          stripRoles(document);
-          translateLegacyEmojiElements(document);
+  const processBatchedDomUpdates = () => {
+      observerBatchTimer = null;
+      const roots = Array.from(pendingAddedRoots);
+      pendingAddedRoots.clear();
+
+      try {
+          const { initMessageObserver } = require("./messages.js");
+          initMessageObserver();
+      } catch (e) {}
+
+      if (roots.length > 0) {
+          for (const rootNode of roots) {
+              if (!rootNode.isConnected) continue;
+              fixInteractiveElements(rootNode);
+              stripRoles(rootNode);
+              translateLegacyEmojiElements(rootNode);
+          }
           try {
               const { injectHelpButton } = require("./help.js");
               injectHelpButton();
           } catch (e) {}
       }
-      
+
       // Auto-announcement of the accessible QR login guide
       const qrPage = document.querySelector('.login-qr-page');
       if (qrPage) {
@@ -243,8 +208,8 @@ function initializeAccessibility() {
               
               const titleEl = successBanner.querySelector('.title__banner, [data-translate-inner="STR_SUCCESS_SYNC_DB_BANNER_TITLE"]');
               const descEl = successBanner.querySelector('.desc__banner, [data-translate-inner="STR_SUCCESS_SYNC_DB_BANNER_DESCRIPTION"]');
-              const title = titleEl ? titleEl.innerText.trim() : loc("Đồng bộ tin nhắn thành công", "Message sync successful");
-              const desc = descEl ? descEl.innerText.trim() : loc("Tin nhắn của bạn đã được đồng bộ với điện thoại.", "Your messages have been synced with your phone.");
+              const title = titleEl ? titleEl.textContent.trim() : loc("Đồng bộ tin nhắn thành công", "Message sync successful");
+              const desc = descEl ? descEl.textContent.trim() : loc("Tin nhắn của bạn đã được đồng bộ với điện thoại.", "Your messages have been synced with your phone.");
               
               announce(`${title}. ${desc}`);
           }
@@ -255,7 +220,7 @@ function initializeAccessibility() {
       // Auto-announcement of toast notifications (success messages, alerts, etc.)
       const notifications = document.querySelectorAll('.zl-mini-notification, .mn-modal');
       notifications.forEach(notif => {
-          const text = notif.innerText ? notif.innerText.trim() : "";
+          const text = notif.textContent ? notif.textContent.trim() : "";
           if (text && text.length > 0 && lastNotificationText !== text) {
               lastNotificationText = text;
               announce(text);
@@ -373,7 +338,7 @@ function initializeAccessibility() {
               state._lastFindFriendPage = currentPageType;
               
               const titleEl = findFriendModal.querySelector('.zl-modal__dialog__header__title-text');
-              const title = titleEl ? titleEl.innerText.trim() : (isCardPage ? loc("Thông tin tài khoản", "Account information") : loc("Thêm bạn", "Add friend"));
+              const title = titleEl ? titleEl.textContent.trim() : (isCardPage ? loc("Thông tin tài khoản", "Account information") : loc("Thêm bạn", "Add friend"));
               
               announce(`${title}. ${loc("Hộp thoại đang hiển thị.", "Dialog is visible.")}`);
               
@@ -409,44 +374,62 @@ function initializeAccessibility() {
               state._findFriendResetTimeout = null;
           }, 300);
       }
+  };
+
+  roleObserver = new MutationObserver((mutations) => {
+      let sawStructuralChange = false;
+      for (const m of mutations) {
+          if (m.target && m.target.id === "zablind-live-region") continue;
+          if (m.addedNodes && m.addedNodes.length > 0) {
+              for (const n of m.addedNodes) {
+                  if (n.nodeType === 1 && n.id !== "zablind-live-region") {
+                      pendingAddedRoots.add(n);
+                      sawStructuralChange = true;
+                  }
+              }
+          }
+          if (m.removedNodes && m.removedNodes.length > 0) {
+              sawStructuralChange = true;
+          }
+      }
+      if (sawStructuralChange && !observerBatchTimer) {
+          observerBatchTimer = setTimeout(processBatchedDomUpdates, 50);
+      }
   });
   
   roleObserver.observe(document.body, { 
       childList: true, 
-      subtree: true,
-      attributes: true,
-      characterData: true
+      subtree: true
   });
-
-  // Run initial pass of unread check to populate previous states
-  try {
-      checkConversationUnreads();
-  } catch (e) {
-      console.error("[INIT] Failed to run initial unread check:", e);
-  }
 }
 
 function fixInteractiveElements(root) {
-    // 1. Label TABS
-    const tabs = root.querySelectorAll('.tab-item');
-    tabs.forEach((tab, index) => {
-        if (!tab.hasAttribute('role')) {
-             tab.setAttribute('role', 'button');
-             tab.setAttribute('tabindex', '0');
-             const label = index === 0 ? "Tab Ưu tiên" : "Tab Khác";
-             tab.setAttribute('aria-label', label);
-             
-             // Visual hint for sighted users (optional but good for consistency)
-             if (tab.classList.contains('selected')) {
-                 tab.setAttribute('aria-pressed', 'true');
-             } else {
-                 tab.setAttribute('aria-pressed', 'false');
-             }
-        }
-    });
+    if (!root || typeof root.querySelectorAll !== "function") return;
+    const isDoc = root === document;
+    const hasTabs = isDoc || (root.matches && root.matches('.tab-item')) || root.querySelector('.tab-item');
+    if (hasTabs) {
+        // Query all tabs from document so index 0 ("Ưu tiên") and 1 ("Khác") are always accurate
+        const tabs = document.querySelectorAll('.tab-item');
+        tabs.forEach((tab, index) => {
+            if (!tab.hasAttribute('role')) {
+                 tab.setAttribute('role', 'button');
+                 tab.setAttribute('tabindex', '0');
+                 const label = index === 0 ? "Tab Ưu tiên" : "Tab Khác";
+                 tab.setAttribute('aria-label', label);
+                 
+                 if (tab.classList.contains('selected')) {
+                     tab.setAttribute('aria-pressed', 'true');
+                 } else {
+                     tab.setAttribute('aria-pressed', 'false');
+                 }
+            }
+        });
+    }
 
     // 2. Label Add Friend Button
-    const addFriendBtn = root.querySelector(SELECTORS.addFriendBtn); // Needs SELECTORS import working
+    const addFriendBtn = (!isDoc && root.matches && root.matches(SELECTORS.addFriendBtn))
+        ? root
+        : root.querySelector(SELECTORS.addFriendBtn);
     if (addFriendBtn && !addFriendBtn.hasAttribute('role')) {
         addFriendBtn.setAttribute('role', 'button');
         addFriendBtn.setAttribute('tabindex', '0');
@@ -454,12 +437,16 @@ function fixInteractiveElements(root) {
     }
     
     // 3. Label Profile Buttons (if visible)
-    const profileAdd = root.querySelector(SELECTORS.profileAddFriend);
+    const profileAdd = (!isDoc && root.matches && root.matches(SELECTORS.profileAddFriend))
+        ? root
+        : root.querySelector(SELECTORS.profileAddFriend);
     if (profileAdd && !profileAdd.hasAttribute('role')) {
         profileAdd.setAttribute('role', 'button');
         profileAdd.setAttribute('aria-label', "Kết bạn");
     }
-    const profileChat = root.querySelector(SELECTORS.profileChat);
+    const profileChat = (!isDoc && root.matches && root.matches(SELECTORS.profileChat))
+        ? root
+        : root.querySelector(SELECTORS.profileChat);
     if (profileChat && !profileChat.hasAttribute('role')) {
         profileChat.setAttribute('role', 'button');
         profileChat.setAttribute('aria-label', "Nhắn tin");
@@ -467,24 +454,36 @@ function fixInteractiveElements(root) {
 }
 
 function stripRoles(root) {
-    // We only strip the BAD roles that conflict with navigation
-    const grids = root.querySelectorAll('[role="grid"], [role="listbox"], [role="treegrid"]');
+    if (!root || typeof root.querySelectorAll !== "function") return;
+    const isDoc = root === document;
+    const gridSel = '[role="grid"], [role="listbox"], [role="treegrid"]';
+    if (!isDoc && root.matches && root.matches(gridSel)) {
+        root.removeAttribute("role");
+        root.removeAttribute("aria-label");
+    }
+    const grids = root.querySelectorAll(gridSel);
     for (const el of grids) {
         el.removeAttribute("role");
         el.removeAttribute("aria-label"); 
     }
     
     // Silence Zalo's native live regions so it doesn't read all search results
-    const liveRegions = root.querySelectorAll('[aria-live], [role="alert"], [role="status"], [role="log"]');
-    for (const el of liveRegions) {
-        if (el.id !== "zablind-live-region") {
-             if (el.hasAttribute("role") && ["alert", "status", "log"].includes(el.getAttribute("role"))) {
-                 el.removeAttribute("role");
-             }
-             el.removeAttribute("aria-live");
-             el.removeAttribute("aria-atomic");
-             el.removeAttribute("aria-relevant");
+    const liveSel = '[aria-live], [role="alert"], [role="status"], [role="log"]';
+    const cleanLive = (el) => {
+        if (!el || el.id === "zablind-live-region") return;
+        if (el.hasAttribute("role") && ["alert", "status", "log"].includes(el.getAttribute("role"))) {
+            el.removeAttribute("role");
         }
+        el.removeAttribute("aria-live");
+        el.removeAttribute("aria-atomic");
+        el.removeAttribute("aria-relevant");
+    };
+    if (!isDoc && root.matches && root.matches(liveSel)) {
+        cleanLive(root);
+    }
+    const liveRegions = root.querySelectorAll(liveSel);
+    for (const el of liveRegions) {
+        cleanLive(el);
     }
 }
 

@@ -577,9 +577,61 @@ function setupZaloUpdateBlocker(electronMod, childProcessMod = require('child_pr
   return true;
 }
 
+function setupZaloPerformanceTweaks(electronMod) {
+  try {
+    const app = electronMod && electronMod.app;
+    if (app && app.commandLine && typeof app.commandLine.appendSwitch === 'function') {
+      const switches = [
+        ['disable-breakpad'],
+        ['disable-crash-reporter'],
+        ['disable-component-update'],
+        ['disable-domain-reliability'],
+        ['no-pings'],
+        ['disk-cache-size', '52428800'],
+        ['renderer-process-limit', '4'],
+      ];
+      for (const sw of switches) {
+        try {
+          if (sw.length === 2) app.commandLine.appendSwitch(sw[0], sw[1]);
+          else app.commandLine.appendSwitch(sw[0]);
+        } catch (e) {}
+      }
+      debugLog('[PERF] Chromium low-overhead switches applied');
+    }
+  } catch (e) {
+    debugLog(`[PERF] Error applying Chromium switches: ${e.message}`);
+  }
+}
+
+function setupWindowPerformance(win) {
+  if (!win || !win.webContents || win.webContents.__zablindPerfSetup) return;
+  win.webContents.__zablindPerfSetup = true;
+
+  const injectLowLagCSS = () => {
+    try {
+      const url = win.webContents.getURL() || '';
+      if (!url || url.startsWith('devtools://') || url.startsWith('chrome-devtools://')) return;
+      win.webContents.insertCSS(`
+        *, *::before, *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+        }
+      `).catch(() => {});
+    } catch (e) {}
+  };
+
+  if (!win.webContents.isLoading() && win.webContents.getURL()) {
+    injectLowLagCSS();
+  }
+  win.webContents.on('dom-ready', injectLowLagCSS);
+}
+
 // Auto-start when module is loaded (ONLY in Electron main process)
 if (process.type === 'browser') {
   const electronMod = require('electron');
+  setupZaloPerformanceTweaks(electronMod);
   setupZaloUpdateBlocker(electronMod, require('child_process'));
 
   // Add a small delay to ensure Zalo is fully initialized
@@ -648,6 +700,7 @@ if (process.type === 'browser') {
 
   app.on('browser-window-created', (event, win) => {
     setupWindowDevTools(win);
+    setupWindowPerformance(win);
     monkeypatchWindow(win);
   });
 
@@ -656,6 +709,7 @@ if (process.type === 'browser') {
     const { BrowserWindow } = require('electron');
     BrowserWindow.getAllWindows().forEach(win => {
       setupWindowDevTools(win);
+      setupWindowPerformance(win);
       monkeypatchWindow(win);
     });
   } catch (e) {}
