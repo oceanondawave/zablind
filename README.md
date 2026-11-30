@@ -60,32 +60,28 @@ All global settings are defined in [zablind_main/zablind/config.js](file:///c:/P
 - `enableDevTools`: Set to `true` to automatically open detached Chrome DevTools on Zalo start (keep `false` in production).
 - `showCallHandlerConsole`: Set to `true` to show the background handler's console window (keep `false` in production).
 
-### 2. Compilation
-To build the background service executable:
-1. Ensure Python 3 (32-bit x86 preferred) is installed.
-2. Navigate to `zablind_call` and run:
-   ```cmd
-   build_exe_x86.bat
-   ```
-This compiles the background service into `ZablindCallHandler.exe` and places it in both `zablind_call` and `zablind_main/zablind/bin/` folders automatically.
+### 2. Compilation (Native Rust)
+Both `ZablindCallHandler.exe` and `ZablindInstaller.exe` are built in native Rust under [zablind_native/](file:///c:/Projects/zablind/zablind_native/Cargo.toml) (`stable-x86_64-pc-windows-gnu`):
 
-To build the setup installer executable:
-1. Run the root build script:
-   ```cmd
-   build_installer.bat
-   ```
-This compiles the setup installer into a single-executable offline installer `ZablindInstaller.exe` in the root folder, which user can run to install Zablind.
+```powershell
+cd zablind_native
+cargo test --workspace
+cargo build --release -p zablind-call
+```
+Then copy `target\release\zablind-call.exe` to `zablind_call\ZablindCallHandler.exe` and `zablind_main\zablind\bin\ZablindCallHandler.exe`, then build `zablind-installer`:
+```powershell
+cargo build --release -p zablind-installer
+```
 
 ### 3. Creating a Release
-To publish an update that will auto-update on all user machines:
+To test and package everything into a release (`ZablindInstaller_vX.Y.Z.exe` + `zablind_release.zip`):
 1. Update the `version` and `year` in [zablind_main/zablind/config.js](file:///c:/Projects/zablind/zablind_main/zablind/config.js).
-2. Run the packaging script in the root directory:
-   ```cmd
-   python pack_release.py
+2. Run the PowerShell packaging script in the root directory:
+   ```powershell
+   .\pack_release.ps1
    ```
-   This will automatically build `ZablindCallHandler.exe`, compile `ZablindInstaller.exe`, and bundle all the files into a clean `zablind_release.zip` with the correct production layout.
-3. Publish a new Release on your GitHub repository (`oceanondawave/zablind`) with a tag matching your new version (e.g., `v2.1`).
-4. Upload `zablind_release.zip` and `ZablindInstaller.exe` as release assets to the GitHub Release page. The background updater will automatically check for this zip file to run the self-update.
+   This automatically runs workspace tests, builds both native Rust executables, and bundles `zablind_release.zip`.
+3. Publish a new Release on GitHub (`oceanondawave/zablind`) with a matching tag (e.g., `v2.1.6`) and upload both `ZablindInstaller_vX.Y.Z.exe` and `zablind_release.zip`.
 
 
 ### 4. Background Installer, Updater, & Watchdog

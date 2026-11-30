@@ -1,17 +1,22 @@
 # Điểm mới trong Zablind v2.1.6
 
-Bản cập nhật v2.1.6 khắc phục triệt để lỗi khóa bàn phím trên một số máy Windows 64-bit, đồng thời tối ưu toàn diện từ bộ cài, tiến trình nền đến Zalo PC 26.11.12 để chạy nhẹ và mượt hơn rõ rệt trên máy cấu hình yếu.
+Bản cập nhật **v2.1.6** được làm mới hoàn toàn giúp **sửa triệt để lỗi khóa bàn phím**, đồng thời **thu gọn bộ cài xuống dưới 2 MB**, giúp **Zalo chạy mượt hơn và giảm mạnh lượng RAM tiêu thụ** trên cả máy cấu hình yếu.
 
 ---
 
-## 1. Sửa triệt để lỗi khóa bàn phím sau khi cài
-* **Sửa lỗi hook bàn phím 64-bit (`WH_KEYBOARD_LL`):** Khai báo chuẩn kiểu 64-bit (`LRESULT`, `HHOOK`, `WPARAM`, `LPARAM`) và bọc an toàn quanh `CallNextHookEx` trong `ZablindCallHandler`, chấm dứt hoàn toàn tình trạng tràn số địa chỉ bộ nhớ gây nuốt toàn bộ phím bấm trên một số máy Windows 64-bit.
+## 1. Hết hoàn toàn lỗi khóa / kẹt bàn phím
+* Khắc phục triệt để tình trạng một số máy Windows 64-bit sau khi cài xong bị đơ hoặc không gõ được phím ở Zalo và các ứng dụng khác.
+* Mọi thao tác gõ tiếng Việt, soạn tin nhắn trên Zalo hoặc dùng ứng dụng khác luôn thông suốt 100%.
 
-## 2. Tối ưu Zalo & Zablind siêu nhẹ, siêu mượt
-* **Tối ưu tiến trình Zalo (Electron/Chromium):** Bật `process-per-site`, giới hạn `renderer-process-limit=2`, giới hạn V8 heap (`--max-old-space-size=384 --optimize-for-size`), tắt telemetry/crashpad/component-update thừa của Chromium, giới hạn cache đĩa ở 32 MB và tự động thu hồi RAM nhàn rỗi (`SetProcessWorkingSetSize`) khi chạy nền để giảm mạnh RAM chiếm dụng của Zalo. Chèn CSS tăng tốc phản hồi giao diện tức thì (`0.01ms`, tắt cuộn mượt gây giật).
-* **Tối ưu Zablind DOM Observer:** Chuyển cơ chế theo dõi giao diện sang xử lý theo lô (`batch`), chỉ quét đúng phần tử mới xuất hiện thay vì quét lại toàn trang liên tục, loại bỏ vòng lặp đọc `innerText` gây reflow nặng và bỏ ghi log đĩa khi bấm phím.
-* **Giảm mạnh CPU nền của `ZablindCallHandler`:** Loại bỏ việc đọc command-line của toàn bộ tiến trình Windows mỗi giây khi máy đang rảnh.
-* **Viết lại hoàn toàn `ZablindCallHandler` và `ZablindInstaller` bằng Rust bản địa (Native Rust):** Loại bỏ hoàn toàn Python/PyInstaller, giúp dung lượng bộ cài giảm từ ~73 MB xuống chỉ còn ~1.9 MB, `ZablindCallHandler.exe` còn ~0.94 MB (~1–8 MB RAM khi chạy nền), mở lên tức thì không cần giải nén tạm và xác thực chữ ký VNG trực tiếp qua Win32 API.
+## 2. Lưu ý quan trọng khi điều khiển cuộc gọi (`Alt + Tab` sang Zalo Call)
+* Để tránh việc đang gõ chữ mà vô tình bấm nhầm vào các phím cuộc gọi, từ bản này toàn bộ phím tắt nghe/gọi (**`A`**, **`Ctrl + A`**, **`D`**, **`C`**, **`M`**, **`E`**) **chỉ có tác dụng khi bạn đang đứng ở cửa sổ `Zalo Call`**.
+* Khi có chuông gọi đến, Zablind sẽ hỗ trợ chuyển tiêu điểm sang **Zalo Call**; nhưng nếu trong lúc đang nói chuyện bạn chuyển sang đọc tin nhắn ở cửa sổ Zalo chính hoặc mở ứng dụng khác, **hãy bấm `Alt + Tab` quay lại cửa sổ `Zalo Call`** rồi mới bấm `C` (camera), `M` (mic) hoặc `E` (kết thúc cuộc gọi).
 
-## 3. Lưu ý phiên bản Zalo tương thích
-* Zablind v2.1.6 tiếp tục tự động cài và giữ **Zalo 26.11.12** (với link dự phòng ổn định trên GitHub Releases và `download.com.vn`), tự động chặn Zalo tự cập nhật lên bản bị khóa (`26.11.20+`).
+## 3. Zalo chạy nhẹ, mượt và ít ngốn RAM hơn hẳn
+* **Giảm mạnh RAM của Zalo và tiến trình nền:** Zablind tự động giới hạn tiến trình chạy ngầm thừa và thu hồi bộ nhớ nhàn rỗi khi Zalo thu nhỏ xuống nền, giúp tổng RAM nhẹ hơn đáng kể trên máy 4 GB / 8 GB RAM.
+* **Thao tác phím nhanh và mượt hơn:** Loại bỏ hiệu ứng chuyển cảnh rườm rà và tối ưu cách cập nhật giao diện giúp di chuyển qua lại giữa các hội thoại bằng trình đọc màn hình phản hồi gần như tức thì.
+* **Bộ cài & file chạy siêu nhỏ gọn (~1.9 MB):** Được viết lại hoàn toàn gọn nhẹ bằng công nghệ mới thay cho bộ cài cũ (~73 MB), tải về trong vài giây và mở lên là dùng ngay không phải chờ giải nén.
+
+## 4. Tự động cài đặt & giữ ổn định Zalo 26.11.12
+* Với người cài mới hoặc máy đang lỡ dùng Zalo `26.11.20+` (phiên bản đã bị Zalo khóa hỗ trợ): bộ cài sẽ tự động tải đúng bản **Zalo `26.11.12` chính chủ từ VNG**, giữ nguyên tin nhắn khi hạ phiên bản và chặn Zalo tự nâng cấp ngoài ý muốn.
+* Với người đang dùng Zablind bản cũ trên Zalo `26.11.12`: hệ thống tự cập nhật sẽ tự nâng cấp lên bản mới nhất và tối ưu Zalo hoàn toàn tự động.

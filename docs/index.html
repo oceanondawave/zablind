@@ -258,20 +258,20 @@
                 </h3>
                 <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
                     <li class="p-3 rounded-lg bg-muted/25 border border-border/40 space-y-0.5">
-                        <strong class="text-foreground block">Nghe gọi gọn nhẹ, không vướng phím</strong>
-                        <span class="text-xs text-muted-foreground">Bấm A, D, C, M, E dễ dàng khi đang ở cửa sổ cuộc gọi. Trình đọc màn hình không còn đọc nhầm hay nhảy sai khi bấm phím.</span>
+                        <strong class="text-foreground block">Nghe gọi mượt, không khóa bàn phím</strong>
+                        <span class="text-xs text-muted-foreground">Bấm A, D, C, M, E dễ dàng khi đang ở cửa sổ <strong>Zalo Call</strong> (bấm <strong>Alt + Tab</strong> để chuyển sang Zalo Call nếu bạn vừa rời sang cửa sổ khác). Không còn lỗi kẹt hay khóa bàn phím khi gõ chữ.</span>
+                    </li>
+                    <li class="p-3 rounded-lg bg-muted/25 border border-border/40 space-y-0.5">
+                        <strong class="text-foreground block">Zalo chạy nhẹ, ít tốn RAM hơn</strong>
+                        <span class="text-xs text-muted-foreground">Bộ cài mới gọn nhẹ dưới 2 MB, mở lên tức thì và tự động giảm đáng kể lượng RAM Zalo tiêu thụ giúp máy yếu chạy mượt mà hơn rõ rệt.</span>
                     </li>
                     <li class="p-3 rounded-lg bg-muted/25 border border-border/40 space-y-0.5">
                         <strong class="text-foreground block">Giữ Zalo ổn định, chặn tự cập nhật</strong>
                         <span class="text-xs text-muted-foreground">Tự động ngăn Zalo nâng cấp lên bản mới bị khóa tệp hỗ trợ, giúp Zablind luôn chạy bền bỉ không gián đoạn.</span>
                     </li>
                     <li class="p-3 rounded-lg bg-muted/25 border border-border/40 space-y-0.5">
-                        <strong class="text-foreground block">Đồng bộ &amp; Sao lưu tin nhắn</strong>
-                        <span class="text-xs text-muted-foreground">Dùng Tab hoặc mũi tên chuyển lựa chọn và nghe đọc rõ ràng khi mở mục Đồng bộ hoặc Sao lưu (Ctrl + Shift + S).</span>
-                    </li>
-                    <li class="p-3 rounded-lg bg-muted/25 border border-border/40 space-y-0.5">
-                        <strong class="text-foreground block">Phân loại nhóm trò chuyện</strong>
-                        <span class="text-xs text-muted-foreground">Mở menu tùy chọn nhanh (Shift + F10) để chuyển cuộc trò chuyện sang mục Ưu tiên hoặc mục Khác.</span>
+                        <strong class="text-foreground block">Đồng bộ, sao lưu &amp; phân loại trò chuyện</strong>
+                        <span class="text-xs text-muted-foreground">Dùng Tab/mũi tên ở mục Đồng bộ hoặc Sao lưu (Ctrl + Shift + S), và bấm Shift + F10 để chuyển hội thoại sang Ưu tiên hoặc Khác.</span>
                     </li>
                 </ul>
             </div>
@@ -402,7 +402,10 @@
 
                     <!-- Call Shortcuts -->
                     <div class="space-y-2">
-                        <h5 class="text-xs font-bold uppercase tracking-wider text-primary">Nghe &amp; Gọi điện (Chỉ hoạt động khi đang ở cửa sổ cuộc gọi)</h5>
+                        <h5 class="text-xs font-bold uppercase tracking-wider text-primary">Nghe &amp; Gọi điện (Cần Alt + Tab sang cửa sổ Zalo Call)</h5>
+                        <div role="note" class="rounded-lg border p-3 bg-sky-500/10 text-sky-200 border-sky-500/25 text-xs leading-relaxed">
+                            <strong>Lưu ý quan trọng:</strong> Để bạn gõ tin nhắn ở khung chat hay làm việc trên ứng dụng khác không bao giờ bị bấm nhầm, các phím nghe/gọi (<kbd>A</kbd>, <kbd>Ctrl + A</kbd>, <kbd>D</kbd>, <kbd>C</kbd>, <kbd>M</kbd>, <kbd>E</kbd>) <strong>chỉ hoạt động khi bạn đang đứng trong cửa sổ Zalo Call</strong>. Khi có cuộc gọi đến, Zablind thường tự chuyển sang cửa sổ này; nếu trong lúc gọi bạn lỡ chuyển sang cửa sổ khác, hãy bấm <kbd>Alt + Tab</kbd> quay lại cửa sổ <strong>Zalo Call</strong> rồi mới bấm phím tắt.
+                        </div>
                         <div class="grid gap-2 sm:grid-cols-2">
                             <div class="p-3 rounded-lg border bg-card/60 space-y-1">
                                 <div><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd></div>
@@ -482,6 +485,7 @@
                         <li><strong>Cài Zalo thủ công (tùy chọn):</strong> Nếu bạn muốn tự tải và cài sẵn trước khi chạy bộ cài Zablind, hãy tải <a href="https://github.com/oceanondawave/zablind/releases/download/v2.1.5/zalosetup-26-11-12.exe" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline font-medium">Zalo 26.11.12 tại đây</a> (hoặc <a href="https://download.com.vn/download/zalo-83959?linkid=88362" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline font-medium">Link dự phòng trên download.com.vn</a>). Sau khi cài xong, Zablind sẽ tự chặn Zalo tự cập nhật lên bản mới.</li>
                         <li><strong>Gỡ cài đặt:</strong> Mở lại tệp cài đặt rồi chọn nút <kbd>Gỡ cài đặt Zablind</kbd> để đưa Zalo về trạng thái ban đầu.</li>
                         <li><strong>Tự động cập nhật:</strong> Zablind tự kiểm tra bản mới định kỳ. Bạn cũng có thể bấm <kbd>Ctrl + Shift + U</kbd> trong Zalo để kiểm tra bất cứ lúc nào.</li>
+                        <li><strong>Sử dụng phím tắt cuộc gọi:</strong> Các phím <kbd>A</kbd>, <kbd>Ctrl + A</kbd>, <kbd>D</kbd>, <kbd>C</kbd>, <kbd>M</kbd>, <kbd>E</kbd> chỉ nhận lệnh khi con trỏ đang ở cửa sổ <strong>Zalo Call</strong>. Hãy dùng <kbd>Alt + Tab</kbd> chuyển sang cửa sổ <strong>Zalo Call</strong> nếu bạn đang đứng ở khung chat Zalo hoặc ứng dụng khác.</li>
                         <li><strong>Trình đọc màn hình:</strong> Khuyên dùng với <strong>NVDA</strong>. Nếu bạn sử dụng <strong>JAWS</strong>, hãy bấm <kbd>Insert + Z</kbd> trước khi thao tác.</li>
                     </ul>
 
